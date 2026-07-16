@@ -71,6 +71,7 @@ async function startServer() {
     const { accessToken, userId } = instagramConfig;
 
     if (!accessToken || !userId) {
+      console.log("Instagram credentials missing. accessToken:", accessToken, "userId:", userId);
       return res.status(400).json({ 
         error: "Credenciais do Instagram não configuradas. Por favor, acesse o painel de configuração." 
       });
