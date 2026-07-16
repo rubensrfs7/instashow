@@ -29,11 +29,32 @@ export default function App() {
   const [currentIndex, setCurrentIndex] = useState(0);
   const [isPlaying, setIsPlaying] = useState(true);
   const [isLoading, setIsLoading] = useState(true);
+  const [isConfigured, setIsConfigured] = useState(false);
   const [profileData, setProfileData] = useState<{ username?: string; profilePictureUrl?: string }>({});
   const [error, setError] = useState<string | null>(null);
   const [showSettings, setShowSettings] = useState(false);
   const [showSetup, setShowSetup] = useState(true);
   const [setupData, setSetupData] = useState({ accessToken: "", userId: "" });
+
+  const checkStatus = useCallback(async () => {
+    try {
+      const res = await axios.get("/api/instagram/status");
+      setIsConfigured(res.data.configured);
+      setShowSetup(!res.data.configured);
+      if (res.data.configured) {
+        setProfileData({
+          username: res.data.username,
+          profilePictureUrl: res.data.profilePictureUrl
+        });
+      }
+    } catch (err) {
+      console.error("Status check failed", err);
+    }
+  }, []);
+
+  useEffect(() => {
+    checkStatus();
+  }, [checkStatus]);
   const [settings, setSettings] = useState<AppSettings>(() => {
     try {
       const saved = localStorage.getItem("instagram_slideshow_settings");
@@ -53,6 +74,25 @@ export default function App() {
   const [progress, setProgress] = useState(0);
   const [mediaLoaded, setMediaLoaded] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [isControlsVisible, setIsControlsVisible] = useState(true);
+
+  useEffect(() => {
+    let timeout: NodeJS.Timeout;
+
+    const handleMouseMove = () => {
+      setIsControlsVisible(true);
+      clearTimeout(timeout);
+      timeout = setTimeout(() => {
+        setIsControlsVisible(false);
+      }, 3000);
+    };
+
+    window.addEventListener("mousemove", handleMouseMove);
+    return () => {
+      window.removeEventListener("mousemove", handleMouseMove);
+      clearTimeout(timeout);
+    };
+  }, []);
 
   const toggleFullscreen = () => {
     if (!document.fullscreenElement) {
@@ -95,6 +135,7 @@ export default function App() {
       if (errorType === 'OAuthException' || (typeof errorData === 'string' && errorData.includes('OAuthException'))) {
           console.error("Sua sessão do Instagram expirou.");
           setShowSetup(true);
+          return; // Stop further processing if credentials are invalid
       }
       setMedia(DEMO_MEDIA);
       setError((typeof errorData === 'string' ? errorData : errorData?.error) || "Falha ao conectar. Exibindo exemplos.");
@@ -107,7 +148,7 @@ export default function App() {
     e.preventDefault();
     try {
       await axios.post("/api/instagram/config", setupData);
-      setShowSetup(false);
+      checkStatus(); // Refresh status and hide modal
       fetchMedia();
     } catch (err: any) {
       const errorMsg = "Não foi possível conectar com o Instagram. Por favor, verifique se o seu User ID e Access Token estão corretos e tente novamente.";
@@ -121,6 +162,7 @@ export default function App() {
     } catch (err) {
       console.error("Logout API call failed, proceeding with UI reset anyway", err);
     }
+    setIsConfigured(false);
     setMedia([]);
     setProfileData({});
     setShowSettings(false);
@@ -322,7 +364,9 @@ export default function App() {
       </div>
 
       {/* Bottom HUD: Controls & Progress */}
-      <div 
+      <motion.div 
+        animate={{ y: isControlsVisible ? 0 : 100, opacity: isControlsVisible ? 1 : 0 }}
+        transition={{ duration: 0.3 }}
         className="absolute bottom-10 left-1/2 -translate-x-1/2 flex flex-col items-center gap-8 w-full max-w-lg px-8 z-20"
       >
         
@@ -371,7 +415,7 @@ export default function App() {
             {isFullscreen ? <Minimize2 className="w-5 h-5" /> : <Maximize2 className="w-5 h-5" />}
           </button>
         </div>
-      </div>
+      </motion.div>
 
       {/* Setup Modal (Initial Configuration) */}
       <AnimatePresence>
