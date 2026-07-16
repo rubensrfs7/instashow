@@ -29,11 +29,11 @@ export default function App() {
   const [currentIndex, setCurrentIndex] = useState(0);
   const [isPlaying, setIsPlaying] = useState(true);
   const [isLoading, setIsLoading] = useState(true);
-  const [isConfigured, setIsConfigured] = useState(false);
   const [profileData, setProfileData] = useState<{ username?: string; profilePictureUrl?: string }>({});
   const [error, setError] = useState<string | null>(null);
   const [showSettings, setShowSettings] = useState(false);
   const [showSetup, setShowSetup] = useState(true);
+  const [setupData, setSetupData] = useState({ accessToken: "", userId: "" });
   const [settings, setSettings] = useState<AppSettings>(() => {
     try {
       const saved = localStorage.getItem("instagram_slideshow_settings");
@@ -53,25 +53,6 @@ export default function App() {
   const [progress, setProgress] = useState(0);
   const [mediaLoaded, setMediaLoaded] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
-  const [isControlsVisible, setIsControlsVisible] = useState(true);
-
-  useEffect(() => {
-    let timeout: NodeJS.Timeout;
-
-    const handleMouseMove = () => {
-      setIsControlsVisible(true);
-      clearTimeout(timeout);
-      timeout = setTimeout(() => {
-        setIsControlsVisible(false);
-      }, 3000);
-    };
-
-    window.addEventListener("mousemove", handleMouseMove);
-    return () => {
-      window.removeEventListener("mousemove", handleMouseMove);
-      clearTimeout(timeout);
-    };
-  }, []);
 
   const toggleFullscreen = () => {
     if (!document.fullscreenElement) {
@@ -93,26 +74,6 @@ export default function App() {
     };
   }, []);
 
-  // Setup form state
-  const [setupData, setSetupData] = useState({ accessToken: "", userId: "" });
-
-  const checkStatus = useCallback(async () => {
-    try {
-      const res = await axios.get("/api/instagram/status");
-      setIsConfigured(res.data.configured);
-      if (res.data.configured) {
-        setProfileData({
-          username: res.data.username,
-          profilePictureUrl: res.data.profilePictureUrl
-        });
-      } else {
-        setShowSetup(true);
-      }
-    } catch (err) {
-      console.error("Status check failed", err);
-    }
-  }, []);
-
   const fetchMedia = useCallback(async () => {
     try {
       setIsLoading(true);
@@ -132,7 +93,7 @@ export default function App() {
       const errorType = typeof errorData === 'string' ? errorData : errorData?.type;
       
       if (errorType === 'OAuthException' || (typeof errorData === 'string' && errorData.includes('OAuthException'))) {
-          alert("Sua sessão do Instagram expirou. Por favor, reconfigure a conta.");
+          console.error("Sua sessão do Instagram expirou.");
           setShowSetup(true);
       }
       setMedia(DEMO_MEDIA);
@@ -146,9 +107,7 @@ export default function App() {
     e.preventDefault();
     try {
       await axios.post("/api/instagram/config", setupData);
-      setIsConfigured(true);
       setShowSetup(false);
-      checkStatus(); // Refresh profile info
       fetchMedia();
     } catch (err: any) {
       const errorMsg = "Não foi possível conectar com o Instagram. Por favor, verifique se o seu User ID e Access Token estão corretos e tente novamente.";
@@ -159,28 +118,21 @@ export default function App() {
   const handleLogout = async () => {
     try {
       await axios.post("/api/instagram/logout");
-      setIsConfigured(false);
-      setMedia([]);
-      setProfileData({});
-      setShowSetup(true);
-      setShowSettings(false);
     } catch (err) {
-      console.error("Logout failed", err);
+      console.error("Logout API call failed, proceeding with UI reset anyway", err);
     }
+    setMedia([]);
+    setProfileData({});
+    setShowSettings(false);
+    setShowSetup(true);
   };
 
-  // useEffect(() => {
-  //   checkStatus();
-  // }, [checkStatus]);
-
   useEffect(() => {
-    if (isConfigured) {
-      fetchMedia();
-      const intervalMinutes = settings.syncInterval || 5;
-      const refreshInterval = setInterval(fetchMedia, intervalMinutes * 60 * 1000);
-      return () => clearInterval(refreshInterval);
-    }
-  }, [isConfigured, fetchMedia, settings.syncInterval]);
+    fetchMedia();
+    const intervalMinutes = settings.syncInterval || 5;
+    const refreshInterval = setInterval(fetchMedia, intervalMinutes * 60 * 1000);
+    return () => clearInterval(refreshInterval);
+  }, [fetchMedia, settings.syncInterval]);
 
   // Slideshow progress and rotation
   useEffect(() => {
@@ -224,7 +176,7 @@ export default function App() {
 
   const activeMedia = media[currentIndex];
 
-  if (isLoading && media.length === 0 && isConfigured) {
+  if (isLoading && media.length === 0) {
     return (
       <div className="flex h-screen items-center justify-center bg-neutral-950 text-white font-sans">
         <div className="flex flex-col items-center gap-6">
@@ -316,26 +268,17 @@ export default function App() {
                 )}
               </div>
             </motion.div>
-          ) : !showSetup && (
+          ) : (
             <div className={`text-center space-y-4 ${settings.theme === "dark" ? "text-white opacity-80" : "text-neutral-900 opacity-80"}`}>
               <AlertCircle className="w-12 h-12 mx-auto stroke-[1]" />
-              <p className="text-xs uppercase tracking-[0.3em]">{error?.includes("OAuthException") ? "Credenciais inválidas ou expiradas. Por favor, reconfigure sua conta." : (error || "Nenhuma mídia encontrada")}</p>
-              {error && (
-                <button 
-                  onClick={() => setShowSetup(true)}
-                  className={`px-6 py-2 rounded-full text-[10px] uppercase tracking-widest transition-all ${settings.theme === "dark" ? "bg-white/10 hover:bg-white/20" : "bg-neutral-900/10 hover:bg-neutral-900/20"}`}
-                >
-                  Reconfigurar Conta
-                </button>
-              )}
+              <p className="text-xs uppercase tracking-[0.3em]">{error || "Nenhuma mídia encontrada"}</p>
             </div>
           )}
         </AnimatePresence>
       </div>
 
       {/* Top HUD: Account Info */}
-      {isConfigured && (
-        <div 
+      <div 
           className={`absolute top-8 left-1/2 -translate-x-1/2 px-6 py-2.5 rounded-full backdrop-blur-2xl border flex items-center gap-4 shadow-xl z-20 ${settings.theme === "dark" ? "bg-white/5 border-white/10" : "bg-neutral-900/5 border-neutral-900/10"}`}
         >
           <div className="w-7 h-7 rounded-full bg-gradient-to-tr from-orange-400 via-pink-500 to-purple-600 p-[1.5px]">
@@ -365,7 +308,6 @@ export default function App() {
             <span className={`text-[9px] uppercase tracking-[0.2em] font-light ${settings.theme === "dark" ? "text-white/30" : "text-neutral-900/30"}`}>Slideshow Live</span>
           )}
         </div>
-      )}
 
       {/* Side Navigation Hitboxes */}
       <div className="absolute inset-y-0 left-0 w-24 group flex items-center justify-center z-20">
@@ -380,9 +322,7 @@ export default function App() {
       </div>
 
       {/* Bottom HUD: Controls & Progress */}
-      <motion.div 
-        animate={{ y: isControlsVisible ? 0 : 100, opacity: isControlsVisible ? 1 : 0 }}
-        transition={{ duration: 0.3 }}
+      <div 
         className="absolute bottom-10 left-1/2 -translate-x-1/2 flex flex-col items-center gap-8 w-full max-w-lg px-8 z-20"
       >
         
@@ -431,7 +371,7 @@ export default function App() {
             {isFullscreen ? <Minimize2 className="w-5 h-5" /> : <Maximize2 className="w-5 h-5" />}
           </button>
         </div>
-      </motion.div>
+      </div>
 
       {/* Setup Modal (Initial Configuration) */}
       <AnimatePresence>
@@ -596,7 +536,6 @@ export default function App() {
                 >
                   Voltar à Apresentação
                 </button>
-                
                 <button
                   onClick={handleLogout}
                   className={`w-full py-3 text-[9px] uppercase tracking-[0.2em] transition-colors ${settings.theme === "dark" ? "text-white/20 hover:text-red-400/60" : "text-neutral-900/20 hover:text-red-600/60"}`}
