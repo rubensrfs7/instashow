@@ -33,7 +33,7 @@ export default function App() {
   const [profileData, setProfileData] = useState<{ username?: string; profilePictureUrl?: string }>({});
   const [error, setError] = useState<string | null>(null);
   const [showSettings, setShowSettings] = useState(false);
-  const [showSetup, setShowSetup] = useState(false);
+  const [showSetup, setShowSetup] = useState(true);
   const [settings, setSettings] = useState<AppSettings>(() => {
     try {
       const saved = localStorage.getItem("instagram_slideshow_settings");
@@ -53,6 +53,25 @@ export default function App() {
   const [progress, setProgress] = useState(0);
   const [mediaLoaded, setMediaLoaded] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [isControlsVisible, setIsControlsVisible] = useState(true);
+
+  useEffect(() => {
+    let timeout: NodeJS.Timeout;
+
+    const handleMouseMove = () => {
+      setIsControlsVisible(true);
+      clearTimeout(timeout);
+      timeout = setTimeout(() => {
+        setIsControlsVisible(false);
+      }, 3000);
+    };
+
+    window.addEventListener("mousemove", handleMouseMove);
+    return () => {
+      window.removeEventListener("mousemove", handleMouseMove);
+      clearTimeout(timeout);
+    };
+  }, []);
 
   const toggleFullscreen = () => {
     if (!document.fullscreenElement) {
@@ -110,12 +129,14 @@ export default function App() {
       const errorData = err.response?.data;
       console.error("Fetch media error:", errorData);
       
-      if (errorData?.type === 'OAuthException') {
+      const errorType = typeof errorData === 'string' ? errorData : errorData?.type;
+      
+      if (errorType === 'OAuthException' || (typeof errorData === 'string' && errorData.includes('OAuthException'))) {
           alert("Sua sessão do Instagram expirou. Por favor, reconfigure a conta.");
           setShowSetup(true);
       }
       setMedia(DEMO_MEDIA);
-      setError(errorData?.error || "Falha ao conectar. Exibindo exemplos.");
+      setError((typeof errorData === 'string' ? errorData : errorData?.error) || "Falha ao conectar. Exibindo exemplos.");
     } finally {
       setIsLoading(false);
     }
@@ -148,9 +169,9 @@ export default function App() {
     }
   };
 
-  useEffect(() => {
-    checkStatus();
-  }, [checkStatus]);
+  // useEffect(() => {
+  //   checkStatus();
+  // }, [checkStatus]);
 
   useEffect(() => {
     if (isConfigured) {
@@ -314,9 +335,7 @@ export default function App() {
 
       {/* Top HUD: Account Info */}
       {isConfigured && (
-        <motion.div 
-          initial={{ y: -20, opacity: 0 }}
-          animate={{ y: 0, opacity: 1 }}
+        <div 
           className={`absolute top-8 left-1/2 -translate-x-1/2 px-6 py-2.5 rounded-full backdrop-blur-2xl border flex items-center gap-4 shadow-xl z-20 ${settings.theme === "dark" ? "bg-white/5 border-white/10" : "bg-neutral-900/5 border-neutral-900/10"}`}
         >
           <div className="w-7 h-7 rounded-full bg-gradient-to-tr from-orange-400 via-pink-500 to-purple-600 p-[1.5px]">
@@ -345,7 +364,7 @@ export default function App() {
           ) : (
             <span className={`text-[9px] uppercase tracking-[0.2em] font-light ${settings.theme === "dark" ? "text-white/30" : "text-neutral-900/30"}`}>Slideshow Live</span>
           )}
-        </motion.div>
+        </div>
       )}
 
       {/* Side Navigation Hitboxes */}
@@ -361,7 +380,11 @@ export default function App() {
       </div>
 
       {/* Bottom HUD: Controls & Progress */}
-      <div className="absolute bottom-10 left-1/2 -translate-x-1/2 flex flex-col items-center gap-8 w-full max-w-lg px-8 z-20">
+      <motion.div 
+        animate={{ y: isControlsVisible ? 0 : 100, opacity: isControlsVisible ? 1 : 0 }}
+        transition={{ duration: 0.3 }}
+        className="absolute bottom-10 left-1/2 -translate-x-1/2 flex flex-col items-center gap-8 w-full max-w-lg px-8 z-20"
+      >
         
         {/* Progress Line */}
         <div className={`w-full h-[1.5px] rounded-full overflow-hidden ${settings.theme === "dark" ? "bg-white/5" : "bg-neutral-900/5"}`}>
@@ -408,7 +431,7 @@ export default function App() {
             {isFullscreen ? <Minimize2 className="w-5 h-5" /> : <Maximize2 className="w-5 h-5" />}
           </button>
         </div>
-      </div>
+      </motion.div>
 
       {/* Setup Modal (Initial Configuration) */}
       <AnimatePresence>

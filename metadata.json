@@ -1,6 +1,8 @@
 {
-  "name": "Instagram Slideshow TV",
+  "name": "Remix: Instagram Slideshow TV",
   "description": "A minimal, fullscreen automated slideshow for Instagram mentions and feed content.",
   "requestFramePermissions": [],
-  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
 }
