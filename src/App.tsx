@@ -137,6 +137,13 @@ export default function App() {
           setShowSetup(true);
           return; // Stop further processing if credentials are invalid
       }
+      
+      // If not configured (400), don't set error
+      if (err.response?.status === 400) {
+        setIsLoading(false);
+        return;
+      }
+      
       setMedia(DEMO_MEDIA);
       setError((typeof errorData === 'string' ? errorData : errorData?.error) || "Falha ao conectar. Exibindo exemplos.");
     } finally {
